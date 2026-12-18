@@ -1,3 +1,6 @@
+import os
+import urllib.request
+import json
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
@@ -23,168 +26,50 @@ HTML_PAGE = """<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maya AI</title>
   <style>
-    :root {
-      --bg1: #160926;
-      --bg2: #090612;
-      --accent: #a855f7;
-      --glow: rgba(168, 85, 247, 0.35);
-      --card: rgba(255, 255, 255, 0.06);
-      --border: rgba(216, 180, 254, 0.28);
-    }
-    body.rose {
-      --bg1: #2b0c1d;
-      --accent: #ec4899;
-      --glow: rgba(236, 72, 153, 0.38);
-      --border: rgba(249, 168, 212, 0.32);
-    }
-    body.neon {
-      --bg1: #07192b;
-      --accent: #22d3ee;
-      --glow: rgba(34, 211, 238, 0.35);
-      --border: rgba(103, 232, 249, 0.32);
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
-      color: #fff;
-      background: radial-gradient(circle at top, var(--bg1), var(--bg2) 70%);
-      min-height: 100vh;
-      padding: 16px 16px 82px;
-    }
-    .top {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 14px; border-radius: 18px;
-      background: var(--card); border: 1px solid var(--border);
-      box-shadow: 0 0 24px var(--glow);
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .avatar {
-      width: 46px; height: 46px; border-radius: 50%;
-      background: linear-gradient(135deg, var(--accent), #f472b6);
-      display: grid; place-items: center; font-weight: 700;
-    }
-    .sub { font-size: 12px; color: #d8b4fe; }
-    .pill {
-      padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border);
-      background: rgba(0,0,0,0.35); color: #fff; font-size: 12px;
-    }
-    .hero {
-      margin-top: 14px; padding: 18px; border-radius: 22px;
-      background: var(--card); border: 1px solid var(--border);
-      text-align: center; box-shadow: 0 0 28px var(--glow);
-    }
-    .status { font-size: 14px; color: #f0abfc; margin-bottom: 12px; }
-    .call-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-    button {
-      border: 0; border-radius: 14px; padding: 12px 18px;
-      font-size: 15px; font-weight: 600; cursor: pointer;
-    }
-    #start { background: linear-gradient(90deg, #22c55e, #4ade80); color: #06210f; }
-    #stop { background: linear-gradient(90deg, #ef4444, #fb7185); color: #fff; }
-    .grid {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px;
-    }
-    .card {
-      padding: 14px; border-radius: 18px; background: var(--card);
-      border: 1px solid var(--border);
-    }
-    .card-title { font-size: 13px; font-weight: 600; }
-    .card-sub { font-size: 11px; color: #cbd5e1; margin-top: 4px; }
-    .themes { display: flex; gap: 8px; margin-top: 14px; }
-    .tbtn {
-      flex: 1; padding: 10px 8px; font-size: 12px; color: #fff;
-      background: rgba(0,0,0,0.35); border: 1px solid var(--border);
-    }
-    #log {
-      margin-top: 14px; padding: 14px; border-radius: 18px;
-      background: rgba(0,0,0,0.45); border: 1px solid var(--border);
-      white-space: pre-wrap; min-height: 120px; font-size: 13px;
-    }
-    .nav {
-      position: fixed; left: 0; right: 0; bottom: 0;
-      display: flex; justify-content: space-around; padding: 10px;
-      background: rgba(12, 8, 22, 0.92); border-top: 1px solid var(--border);
-    }
-    .nav span { font-size: 13px; color: #e9d5ff; }
+    body { margin:0; font-family:system-ui,sans-serif; background:#0c0916; color:#fff; padding:16px; }
+    .box { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); border-radius:16px; padding:14px; margin-bottom:12px; }
+    button { border:0; border-radius:12px; padding:11px 16px; font-weight:600; margin-right:8px; }
+    #start { background:#22c55e; color:#06210f; }
+    #stop { background:#ef4444; color:#fff; }
+    #log { white-space:pre-wrap; min-height:140px; font-size:13px; }
   </style>
 </head>
 <body>
-  <div class="top">
-    <div class="brand">
-      <div class="avatar">M</div>
-      <div>
-        <div style="font-weight:700;">Maya AI</div>
-        <div class="sub">Online Verified • Voice Ready</div>
-      </div>
-    </div>
-    <button class="pill" id="voiceMode">Auto Loop: ON</button>
+  <div class="box">
+    <h3>Maya AI</h3>
+    <div id="status">Idle</div><br/>
+    <button id="start">Start Call</button>
+    <button id="stop">End Call</button>
   </div>
-
-  <div class="hero">
-    <div class="status" id="status">Idle • Tap Start Call</div>
-    <div class="call-row">
-      <button id="start">Start Call</button>
-      <button id="stop">End Call</button>
-    </div>
-  </div>
-
-  <div class="themes">
-    <button class="tbtn" onclick="setTheme('')">Purple Glass</button>
-    <button class="tbtn" onclick="setTheme('rose')">Rose Velvet</button>
-    <button class="tbtn" onclick="setTheme('neon')">Midnight Neon</button>
-  </div>
-
-  <div class="grid">
-    <div class="card" onclick="quickSay('ek gaana bajao')">
-      <div class="card-title">Music Mode</div>
-      <div class="card-sub">YouTube search trigger</div>
-    </div>
-    <div class="card" onclick="quickSay('phone call karo')">
-      <div class="card-title">Call Signal</div>
-      <div class="card-sub">Dialer intent test</div>
-    </div>
-  </div>
-
-  <div id="log"></div>
-
-  <div class="nav">
-    <span>Home</span>
-    <span>Voice</span>
-    <span>Themes</span>
-  </div>
-
+  <div class="box" id="log"></div>
   <script>
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const rec = SpeechRec ? new SpeechRec() : null;
-    let inCall = false, speaking = false, autoLoop = true;
+    const hasTTS = typeof window.speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+    let inCall = false, speaking = false;
     const statusEl = document.getElementById("status");
     const logEl = document.getElementById("log");
     const log = (t) => { logEl.textContent = t + "\\n" + logEl.textContent; };
 
-    function setTheme(name) {
-      document.body.className = name;
-    }
-
-    document.getElementById("voiceMode").onclick = (e) => {
-      autoLoop = !autoLoop;
-      e.target.textContent = "Auto Loop: " + (autoLoop ? "ON" : "OFF");
-    };
-
     function restartListen() {
-      if (!rec || !inCall || speaking || !autoLoop) return;
+      if (!rec || !inCall || speaking) return;
       try { rec.start(); } catch (_) {}
     }
 
     function speak(text) {
+      if (!hasTTS) { restartListen(); return; }
       speaking = true;
       statusEl.textContent = "Bol rahi hoon...";
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "hi-IN";
-      u.pitch = 1.15;
-      u.onend = u.onerror = () => { speaking = false; restartListen(); };
-      window.speechSynthesis.speak(u);
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "hi-IN";
+        u.onend = u.onerror = () => { speaking = false; restartListen(); };
+        window.speechSynthesis.speak(u);
+      } catch (_) {
+        speaking = false;
+        restartListen();
+      }
     }
 
     async function sendMsg(msg) {
@@ -202,31 +87,27 @@ HTML_PAGE = """<!DOCTYPE html>
           window.open("https://www.youtube.com/results?search_query=" + encodeURIComponent(d.action.query), "_blank");
         }
         speak(d.reply);
-      } catch (err) {
-        log("Error: " + err.message);
+      } catch (e) {
+        log("Error: " + e.message);
         restartListen();
       }
     }
-
-    function quickSay(msg) { sendMsg(msg); }
 
     if (rec) {
       rec.lang = "hi-IN";
       rec.interimResults = false;
       rec.onstart = () => { if (!speaking) statusEl.textContent = "Sun rahi hoon..."; };
       rec.onresult = (e) => sendMsg(e.results[0][0].transcript);
-      rec.onerror = rec.onend = () => {
-        if (inCall && !speaking && autoLoop) setTimeout(restartListen, 500);
-      };
+      rec.onerror = rec.onend = () => { if (inCall && !speaking) setTimeout(restartListen, 500); };
     }
 
     document.getElementById("start").onclick = () => {
-      if (!rec) return alert("Is WebView mein SpeechRecognition support nahi hai.");
+      if (!rec) return alert("SpeechRecognition support nahi hai.");
       inCall = true; speaking = false; restartListen();
     };
     document.getElementById("stop").onclick = () => {
       inCall = false; speaking = false;
-      window.speechSynthesis.cancel();
+      try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {}
       try { rec && rec.stop(); } catch (_) {}
       statusEl.textContent = "Call ended";
     };
@@ -234,15 +115,42 @@ HTML_PAGE = """<!DOCTYPE html>
 </body>
 </html>"""
 
+def ask_gemini(prompt: str) -> str:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return "GEMINI_API_KEY set nahi hai. Render Environment mein key daalo."
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    payload = {
+        "system_instruction": {"parts": [{"text": "Tum Maya ho. Hinglish mein short, natural aur helpful jawab do."}]},
+        "contents": [{"parts": [{"text": prompt}]}]
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    return "".join(p.get("text", "") for p in parts).strip() or "Samajh nahi aaya, dobara bolo."
+
 @app.get("/", response_class=HTMLResponse)
 def home():
     return HTML_PAGE
 
 @app.post("/companion")
 def companion(req: ChatRequest):
-    msg = req.message.lower()
-    if "gaana" in msg or "song" in msg:
-        return {"reply": "Haan, gaana chala rahi hoon.", "action": {"type": "play_song", "query": req.message}}
-    if "call" in msg or "phone" in msg:
-        return {"reply": "Dialer signal bhej diya hai.", "action": {"type": "dial", "query": req.message}}
-    return {"reply": "Main sun rahi hoon, batao kya karna hai?", "action": None}
+    msg = req.message.strip()
+    low = msg.lower()
+    action = None
+    if "gaana" in low or "song" in low:
+        action = {"type": "play_song", "query": msg}
+    elif "call" in low or "phone" in low:
+        action = {"type": "dial", "query": msg}
+    try:
+        reply = ask_gemini(msg)
+    except Exception as e:
+        reply = f"Gemini error: {e}"
+    return {"reply": reply, "action": action}
+    
